@@ -4,4 +4,7 @@ ignore:
   - .github
   - .pkgmeta
   - README.md
+  # Project image for CurseForge, not something the client needs to download.
+  # Icon.png is deliberately not listed here — the TOC's IconTexture points at
+  # it, so it has to ship.
   - HelloLog.png
