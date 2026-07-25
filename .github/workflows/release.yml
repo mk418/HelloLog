@@ -17,6 +17,20 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify tag matches TOC version
+        run: |
+          toc_version=$(sed -n 's/^## Version:[[:space:]]*//p' HelloLog.toc | tr -d '[:space:]')
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [ -z "$toc_version" ]; then
+            echo "::error::No '## Version:' header found in HelloLog.toc"
+            exit 1
+          fi
+          if [ "$toc_version" != "$tag_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME expects version $tag_version, but HelloLog.toc says $toc_version — bump the TOC to match and retag."
+            exit 1
+          fi
+          echo "TOC version $toc_version matches tag $GITHUB_REF_NAME."
+
       - name: Package and release
         uses: BigWigsMods/packager@v2
         env:
