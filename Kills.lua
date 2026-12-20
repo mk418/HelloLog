@@ -43,6 +43,29 @@ local function isAttackableNPC(flags)
         and bit.band(flags, ATTACKABLE_REACTION_MASK) ~= 0
 end
 
+-- Names of corpses we killed, by GUID, so loot can be attributed by the
+-- loot window's source GUID instead of by whatever is targeted.
+local corpseNames = {}
+local corpseCount = 0
+local MAX_CORPSES = 500
+
+local function rememberCorpse(guid, name)
+    if corpseCount >= MAX_CORPSES then
+        corpseNames = {}
+        corpseCount = 0
+    end
+    if not corpseNames[guid] then corpseCount = corpseCount + 1 end
+    corpseNames[guid] = name
+end
+
+function Kills:CorpseName(guid)
+    if not guid then return nil end
+    if corpseNames[guid] then return corpseNames[guid] end
+    if UnitGUID("target") == guid then return UnitName("target") end
+    if UnitGUID("mouseover") == guid then return UnitName("mouseover") end
+    return nil
+end
+
 local function recordKill(name)
     if not HL.Session:IsRecording() then return end
     local sess = HL.Session:Current()
@@ -72,6 +95,7 @@ function Kills:Init()
         if subevent == "UNIT_DIED" then
             if damaged[destGUID] and destName then
                 damaged[destGUID] = nil
+                rememberCorpse(destGUID, destName)
                 recordKill(destName)
             end
         end

@@ -3,7 +3,9 @@ local ADDON_NAME = ...
 HelloLog = HelloLog or {}
 local HL = HelloLog
 
-HL.version = "0.4.1"
+-- Bare global is a deprecation shim on the modern codebase.
+local GetAddOnMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+HL.version = GetAddOnMetadata and GetAddOnMetadata(ADDON_NAME, "Version") or "?"
 HL.prefix = "|cFF66CCFFHelloLog|r: "
 
 function HL:Print(msg)

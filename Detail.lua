@@ -140,6 +140,7 @@ local function collectSources(sess, sources, isNode, list)
             kills = per.kills or 0,
             gathers = per.gathers or 0,
             nodes = isNode and HL.Gathering:NodeCount(per) or 0,
+            value = isNode and HL.Gathering:SourceValue(sess, per) or 0,
             isNode = isNode,
             kind = per.kind,
         }
@@ -188,6 +189,11 @@ local function hideRepRows(from)
     for i = from, #repRows do
         repRows[i]:Hide()
     end
+end
+
+local function formatMoneyPerHour(copper, seconds)
+    if not seconds or seconds < 30 or copper <= 0 then return nil end
+    return GetCoinTextureString(math.floor(copper * 3600 / seconds)) .. "/hr"
 end
 
 local function formatPerHour(amount, seconds)
@@ -466,11 +472,11 @@ local function hideVendorRows(from)
     for i = from, #vendorRows do vendorRows[i]:Hide() end
 end
 
-local function layoutVendor(itemsValue, yStart)
+local function layoutVendor(itemsValue, yStart, gatherValue, seconds)
     local total = (itemsValue and itemsValue.vendorTotal) or 0
     local ahTotal = (itemsValue and itemsValue.ahTotal) or 0
     local hasAH = HL.Loot:HasAuctionator()
-    if total <= 0 and (not hasAH or ahTotal <= 0) then
+    if total <= 0 and (not hasAH or ahTotal <= 0) and (gatherValue or 0) <= 0 then
         if vendorHeader then vendorHeader:Hide() end
         hideVendorRows(1)
         return yStart
@@ -514,6 +520,18 @@ local function layoutVendor(itemsValue, yStart)
             row:Show()
             y = y + VENDOR_ROW_HEIGHT
         end
+    end
+    if gatherValue and gatherValue > 0 then
+        idx = idx + 1
+        local row = getVendorRow(idx)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 8, -y)
+        local hr = formatMoneyPerHour(gatherValue, seconds)
+        row:SetText(string.format("|cFF66DD66Gathering|r   %s%s",
+            GetCoinTextureString(gatherValue),
+            hr and ("   |cFF999999(" .. hr .. ")|r") or ""))
+        row:Show()
+        y = y + VENDOR_ROW_HEIGHT
     end
     hideVendorRows(idx + 1)
     return y + SECTION_GAP
@@ -701,6 +719,11 @@ local function layoutRows(mobs, yStart, seconds)
                 kills > 0 and "\194\183 " or "",
                 mob.total)
         end
+        if mob.isNode and mob.value > 0 then
+            parts[#parts + 1] = "\194\183 " .. GetCoinTextureString(mob.value)
+            local hr = formatMoneyPerHour(mob.value, seconds)
+            if hr then parts[#parts + 1] = string.format("(%s)", hr) end
+        end
         row.summary:SetText(table.concat(parts, " "))
 
         local iconCount = #mob.items
@@ -867,12 +890,18 @@ local function layoutHistoryList()
         if dur >= 3600 then
             durStr = string.format("%dh %02dm", math.floor(dur / 3600), math.floor((dur % 3600) / 60))
         end
+        local gathered = ""
+        local nodes = HL.Gathering:TotalNodes(sess)
+        if nodes > 0 then gathered = gathered .. string.format("   %d nodes", nodes) end
+        local skins = HL.Gathering:TotalSkins(sess)
+        if skins > 0 then gathered = gathered .. string.format("   %d skinned", skins) end
         row.text:SetText(string.format(
-            "%s   |cFFFFCC00%s|r   %s   %d items   %s",
+            "%s   |cFFFFCC00%s|r   %s   %d items%s   %s",
             date("%Y-%m-%d %H:%M", closed),
             sess.zone or "?",
             durStr,
             sessionItemCount(sess),
+            gathered,
             GetCoinTextureString(sess.money or 0)
         ))
         row:SetScript("OnClick", function()
@@ -958,7 +987,7 @@ local function renderSessionLayout(sess, seconds, endTimeFallback)
     y = layoutXP(xp, y, seconds)
     y = layoutZones(visits, y)
     y = layoutDeaths(deaths, y)
-    y = layoutVendor(itemsValue, y)
+    y = layoutVendor(itemsValue, y, HL.Gathering:TotalValue(sess), seconds)
     y = layoutItems(items, y, seconds)
     y = layoutConsumables(consumables, y, seconds)
     layoutRows(mobs, y, seconds)

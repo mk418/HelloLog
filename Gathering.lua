@@ -128,6 +128,28 @@ function Gathering:TotalSkins(sess)
     return n
 end
 
+-- Copper value of a perNode entry's items: AH price where Auctionator
+-- knows it, vendor price otherwise.
+function Gathering:SourceValue(sess, per)
+    local total = 0
+    for itemID, count in pairs(per.items or {}) do
+        local bucket = sess.items and sess.items[itemID]
+        if bucket and count > 0 then
+            local price = HL.Loot:AHPrice(bucket) or HL.Loot:SellPrice(bucket)
+            if price then total = total + price * count end
+        end
+    end
+    return total
+end
+
+function Gathering:TotalValue(sess)
+    local total = 0
+    for _, per in pairs(sess and sess.perNode or {}) do
+        total = total + self:SourceValue(sess, per)
+    end
+    return total
+end
+
 function Gathering:Init()
     HL:RegisterEvent("UNIT_SPELLCAST_SENT", function(unit, target, castGUID, spellID)
         if unit ~= "player" then return end

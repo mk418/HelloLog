@@ -23,6 +23,58 @@ local SELF_CREATED_MULTI = patternify(LOOT_ITEM_CREATED_SELF_MULTIPLE or "You cr
 local SELF_PUSHED   = patternify(LOOT_ITEM_PUSHED_SELF   or "You receive item: %s.")
 local SELF_PUSHED_MULTI = patternify(LOOT_ITEM_PUSHED_SELF_MULTIPLE or "You receive item: %sx%d.")
 
+-- Corpse sources of the open loot window: itemID -> { {name, left}, ... }.
+-- Captured once per window, before auto-loot empties the slots.
+local windowSources
+local windowCaptured = false
+local windowToken = 0
+
+local function captureLootSources()
+    if windowCaptured then return end
+    windowCaptured = true
+    windowToken = windowToken + 1
+    windowSources = nil
+    if not GetLootSourceInfo or not GetNumLootItems or not GetLootSlotLink then return end
+    local map = {}
+    for slot = 1, GetNumLootItems() do
+        local link = GetLootSlotLink(slot)
+        local itemID = link and tonumber(link:match("item:(%d+)"))
+        if itemID then
+            local info = { GetLootSourceInfo(slot) }
+            for i = 1, #info, 2 do
+                local name = HL.Kills:CorpseName(info[i])
+                if name then
+                    local list = map[itemID] or {}
+                    map[itemID] = list
+                    list[#list + 1] = { name = name, left = info[i + 1] or 1 }
+                end
+            end
+        end
+    end
+    windowSources = map
+end
+
+local function takeWindowSource(itemID, count)
+    local list = windowSources and windowSources[itemID]
+    if not list then return nil end
+    for _, src in ipairs(list) do
+        if src.left > 0 then
+            src.left = src.left - count
+            return src.name
+        end
+    end
+    return nil
+end
+
+local function addMobItem(sess, mob, itemID, count)
+    local per = sess.perMob[mob]
+    if not per then
+        per = { items = {}, kills = 0 }
+        sess.perMob[mob] = per
+    end
+    per.items[itemID] = (per.items[itemID] or 0) + count
+end
+
 local function recordItem(link, count)
     if not HL.Session:IsRecording() then return end
     local sess = HL.Session:Current()
@@ -46,21 +98,21 @@ local function recordItem(link, count)
     if sellPrice and sellPrice > 0 then bucket.sellPrice = sellPrice end
 
     local node = HL.Gathering:ActiveNode()
+    local corpse = not node and takeWindowSource(itemID, count or 1)
     if node then
         sess.perNode = sess.perNode or {}
         local per = sess.perNode[node]
         if per then
             per.items[itemID] = (per.items[itemID] or 0) + (count or 1)
         end
+    elseif corpse then
+        addMobItem(sess, corpse, itemID, count or 1)
     elseif UnitExists("target") and UnitIsDead("target") and not UnitIsPlayer("target") then
+        -- Fallback when the loot window gave no known corpse (e.g. roll
+        -- results arriving after the window closed).
         local mob = UnitName("target")
         if mob then
-            local per = sess.perMob[mob]
-            if not per then
-                per = { items = {}, kills = 0 }
-                sess.perMob[mob] = per
-            end
-            per.items[itemID] = (per.items[itemID] or 0) + (count or 1)
+            addMobItem(sess, mob, itemID, count or 1)
         end
     end
 
@@ -241,6 +293,23 @@ local lastMoney
 function Loot:Init()
     HL:RegisterEvent("CHAT_MSG_LOOT", function(msg)
         tryParseLoot(msg)
+    end)
+
+    HL:RegisterEvent("LOOT_READY",  captureLootSources)
+    HL:RegisterEvent("LOOT_OPENED", captureLootSources)
+    -- Auto-loot chat lines can trail LOOT_CLOSED, so keep the sources a
+    -- moment longer.
+    HL:RegisterEvent("LOOT_CLOSED", function()
+        windowCaptured = false
+        local token = windowToken
+        local function clear()
+            if windowToken == token then windowSources = nil end
+        end
+        if C_Timer and C_Timer.After then
+            C_Timer.After(2, clear)
+        else
+            clear()
+        end
     end)
 
     HL:RegisterEvent("PLAYER_ENTERING_WORLD", function()
