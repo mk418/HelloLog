@@ -112,9 +112,8 @@ local function getIconFromRow(row, i)
     return btn
 end
 
-local function collectMobs(sess)
-    local list = {}
-    for name, per in pairs(sess.perMob or {}) do
+local function collectSources(sess, sources, isNode, list)
+    for name, per in pairs(sources or {}) do
         local items = {}
         local total = 0
         for itemID, count in pairs(per.items or {}) do
@@ -139,10 +138,22 @@ local function collectMobs(sess)
             items = items,
             total = total,
             kills = per.kills or 0,
+            gathers = per.gathers or 0,
+            nodes = isNode and HL.Gathering:NodeCount(per) or 0,
+            isNode = isNode,
+            kind = per.kind,
         }
     end
+end
+
+-- Mobs and gathered nodes share one list: both are "a source of loot".
+local function collectMobs(sess)
+    local list = {}
+    collectSources(sess, sess.perMob, false, list)
+    collectSources(sess, sess.perNode, true, list)
     table.sort(list, function(a, b)
-        if a.kills ~= b.kills then return a.kills > b.kills end
+        local an, bn = a.kills + a.nodes, b.kills + b.nodes
+        if an ~= bn then return an > bn end
         if a.total ~= b.total then return a.total > b.total end
         return a.name < b.name
     end)
@@ -669,13 +680,19 @@ local function layoutRows(mobs, yStart, seconds)
         row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -yCursor)
         row:SetWidth(innerWidth)
 
-        row.name:SetText(string.format("|cFFFFCC00%s|r", mob.name))
-        local kills = mob.kills or 0
+        local nameColor = mob.isNode and "|cFF66DD66" or "|cFFFFCC00"
+        row.name:SetText(string.format("%s%s|r", nameColor, mob.name))
+        local kills = mob.isNode and mob.nodes or (mob.kills or 0)
+        local verb = not mob.isNode and "kills"
+            or (mob.kind == "herb" and "picked" or "mined")
         local parts = {}
         if kills > 0 then
-            parts[#parts + 1] = string.format("\195\151%d kills", kills)
+            parts[#parts + 1] = string.format("\195\151%d %s", kills, verb)
             local hr = formatPerHour(kills, seconds)
             if hr then parts[#parts + 1] = string.format("(%s)", hr) end
+            if mob.isNode and mob.gathers > kills then
+                parts[#parts + 1] = string.format("\194\183 %d casts", mob.gathers)
+            end
         end
         if mob.total > 0 then
             parts[#parts + 1] = string.format("%s%d items",
@@ -719,7 +736,8 @@ local function layoutRows(mobs, yStart, seconds)
 
             btn.link = data.link
             local rate = formatPerHour(data.count or 0, seconds)
-            btn.rateText = rate and ("From this mob: " .. rate) or nil
+            btn.rateText = rate and ((mob.isNode and "From this node: "
+                or "From this mob: ") .. rate) or nil
             btn:Show()
         end
         for j = iconCount + 1, #row.icons do
@@ -897,6 +915,8 @@ local function renderSummary(sess, seconds)
     parts[#parts + 1] = formatHMS(seconds)
     local kills = totalKillsOf(sess)
     if kills > 0 then parts[#parts + 1] = string.format("%d kills", kills) end
+    local nodes = HL.Gathering:TotalNodes(sess)
+    if nodes > 0 then parts[#parts + 1] = string.format("%d nodes", nodes) end
     local deaths = sess.deaths and #sess.deaths or 0
     if deaths > 0 then
         parts[#parts + 1] = string.format("|cFFFF6666%d deaths|r", deaths)

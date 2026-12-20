@@ -171,6 +171,9 @@ local function isEmpty(sess)
     for _, f in pairs(sess.factions or {}) do
         if (f.delta or 0) ~= 0 then return false end
     end
+    for _, p in pairs(sess.perNode or {}) do
+        if (p.gathers or 0) > 0 then return false end
+    end
     if sess.deaths and #sess.deaths > 0 then return false end
     for _, c in pairs(sess.consumables or {}) do
         if (c.count or 0) > 0 then return false end

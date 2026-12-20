@@ -45,7 +45,14 @@ local function recordItem(link, count)
     if link    then bucket.link    = link end
     if sellPrice and sellPrice > 0 then bucket.sellPrice = sellPrice end
 
-    if UnitExists("target") and UnitIsDead("target") and not UnitIsPlayer("target") then
+    local node = HL.Gathering:ActiveNode()
+    if node then
+        sess.perNode = sess.perNode or {}
+        local per = sess.perNode[node]
+        if per then
+            per.items[itemID] = (per.items[itemID] or 0) + (count or 1)
+        end
+    elseif UnitExists("target") and UnitIsDead("target") and not UnitIsPlayer("target") then
         local mob = UnitName("target")
         if mob then
             local per = sess.perMob[mob]
@@ -184,9 +191,8 @@ local function bagSnapshot()
     return snap
 end
 
-local function decrementPerMob(sess, itemID, amount)
-    local remaining = amount
-    for _, per in pairs(sess.perMob or {}) do
+local function decrementSources(sources, itemID, remaining)
+    for _, per in pairs(sources or {}) do
         if remaining <= 0 then break end
         local count = per.items and per.items[itemID]
         if count and count > 0 then
@@ -195,6 +201,12 @@ local function decrementPerMob(sess, itemID, amount)
             remaining = remaining - sub
         end
     end
+    return remaining
+end
+
+local function decrementPerMob(sess, itemID, amount)
+    local remaining = decrementSources(sess.perMob, itemID, amount)
+    decrementSources(sess.perNode, itemID, remaining)
 end
 
 local function applyOutgoingDelta(preSnapshot)

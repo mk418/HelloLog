@@ -392,6 +392,15 @@ function UI:Refresh()
                 parts[#parts + 1] = string.format("%d kills", totalKills)
             end
         end
+        local nodes = HL.Gathering:TotalNodes(sess)
+        if nodes > 0 then
+            local hr = formatPerHour(nodes, elapsed)
+            if hr then
+                parts[#parts + 1] = string.format("%d nodes |cFF999999(%s)|r", nodes, hr)
+            else
+                parts[#parts + 1] = string.format("%d nodes", nodes)
+            end
+        end
         local deaths = sess.deaths and #sess.deaths or 0
         if deaths > 0 then
             parts[#parts + 1] = string.format("|cFFFF6666%d deaths|r", deaths)
