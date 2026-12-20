@@ -684,7 +684,9 @@ local function layoutRows(mobs, yStart, seconds)
         row.name:SetText(string.format("%s%s|r", nameColor, mob.name))
         local kills = mob.isNode and mob.nodes or (mob.kills or 0)
         local verb = not mob.isNode and "kills"
-            or (mob.kind == "herb" and "picked" or "mined")
+            or (mob.kind == "herb" and "picked")
+            or (mob.kind == "skin" and "skinned")
+            or "mined"
         local parts = {}
         if kills > 0 then
             parts[#parts + 1] = string.format("\195\151%d %s", kills, verb)
@@ -917,6 +919,8 @@ local function renderSummary(sess, seconds)
     if kills > 0 then parts[#parts + 1] = string.format("%d kills", kills) end
     local nodes = HL.Gathering:TotalNodes(sess)
     if nodes > 0 then parts[#parts + 1] = string.format("%d nodes", nodes) end
+    local skins = HL.Gathering:TotalSkins(sess)
+    if skins > 0 then parts[#parts + 1] = string.format("%d skinned", skins) end
     local deaths = sess.deaths and #sess.deaths or 0
     if deaths > 0 then
         parts[#parts + 1] = string.format("|cFFFF6666%d deaths|r", deaths)

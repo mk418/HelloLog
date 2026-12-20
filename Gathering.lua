@@ -11,7 +11,14 @@ local GetSpellName = (C_Spell and C_Spell.GetSpellName)
 local KIND_BY_SPELL = {
     [2575] = "mining", -- Mining
     [2366] = "herb",   -- Herb Gathering
+    [8613] = "skin",   -- Skinning
 }
+
+-- Skinning loots the corpse; mining and herbs loot a game object.
+local function isSourceGUID(guid, kind)
+    if kind == "skin" then return guid:match("^Creature%-") ~= nil end
+    return guid:match("^GameObject%-") ~= nil
+end
 
 local kindByName
 local function gatherKind(spellID)
@@ -69,12 +76,12 @@ local function recordGather(node, kind)
     HL.UI:Refresh()
 end
 
--- GUID of the game object whose loot window is open, if any.
-local function lootSourceObject()
+-- GUID of the node or corpse whose loot window is open, if any.
+local function lootSourceObject(kind)
     if not GetLootSourceInfo or not GetNumLootItems then return nil end
     for slot = 1, GetNumLootItems() do
         local guid = GetLootSourceInfo(slot)
-        if guid and guid:match("^GameObject%-") then return guid end
+        if guid and isSourceGUID(guid, kind) then return guid end
     end
     return nil
 end
@@ -82,7 +89,7 @@ end
 local function recordNodeSpawn()
     local cast = activeNode or pendingCast
     if not cast then return end
-    local guid = lootSourceObject()
+    local guid = lootSourceObject(cast.kind)
     if not guid or seenNodes[guid] then return end
     local per = nodeEntry(cast.node, cast.kind)
     if not per then return end
@@ -104,10 +111,19 @@ function Gathering:ActiveNode()
     return activeNode and activeNode.node
 end
 
+-- Mining and herb nodes; skinned corpses are counted by TotalSkins.
 function Gathering:TotalNodes(sess)
     local n = 0
     for _, per in pairs(sess and sess.perNode or {}) do
-        n = n + Gathering:NodeCount(per)
+        if per.kind ~= "skin" then n = n + Gathering:NodeCount(per) end
+    end
+    return n
+end
+
+function Gathering:TotalSkins(sess)
+    local n = 0
+    for _, per in pairs(sess and sess.perNode or {}) do
+        if per.kind == "skin" then n = n + Gathering:NodeCount(per) end
     end
     return n
 end
