@@ -738,8 +738,10 @@ local function layoutRows(mobs, yStart, seconds)
 
             btn.link = data.link
             local rate = formatPerHour(data.count or 0, seconds)
-            btn.rateText = rate and ((mob.isNode and "From this node: "
-                or "From this mob: ") .. rate) or nil
+            local source = not mob.isNode and "From this mob: "
+                or (mob.kind == "skin" and "From skinning: ")
+                or "From this node: "
+            btn.rateText = rate and (source .. rate) or nil
             btn:Show()
         end
         for j = iconCount + 1, #row.icons do
